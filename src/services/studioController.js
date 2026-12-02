@@ -10,6 +10,7 @@ import { createViewportInteractions } from "./viewportInteractions.js";
 import { bindStudioControls } from "./studioControls.js";
 import { createStudioFrameManager } from "./studioFrames.js";
 import { createNormalMapGeneration } from "./normalMapGeneration.js";
+import { createRelightWorkerClient } from "./relightWorkerClient.js";
 import {
   createStudioState,
   DEFAULT_OPTIONS,
@@ -95,6 +96,7 @@ export function mountStudio(state = createStudioState()) {
     };
 
     const mainCtx = els.mainCanvas.getContext("2d");
+    const relightWorkerClient = createRelightWorkerClient();
 
     function showError(msg) {
       state.statusMessage = msg;
@@ -133,36 +135,37 @@ export function mountStudio(state = createStudioState()) {
       if (targetCanvas.width !== imgObj.width) targetCanvas.width = imgObj.width;
       if (targetCanvas.height !== imgObj.height) targetCanvas.height = imgObj.height;
       const ctx = existingCtx || targetCanvas.getContext("2d");
-      const imgData = new ImageData(new Uint8ClampedArray(imgObj.data), imgObj.width, imgObj.height);
+      const imgData = new ImageData(imgObj.data, imgObj.width, imgObj.height);
       ctx.putImageData(imgData, 0, 0);
     }
 
     /**
      * Draw a crisp transparency checkerboard background inside a clipped region.
      */
+    let checkerPattern = null;
+    let checkerPatternTile = 0;
     function drawCheckerboard(ctx, x, y, w, h, dpr) {
       const tile = Math.max(4, Math.round(8 * dpr));
+      if (!checkerPattern || checkerPatternTile !== tile) {
+        const patternCanvas = document.createElement("canvas");
+        patternCanvas.width = tile * 2;
+        patternCanvas.height = tile * 2;
+        const patternCtx = patternCanvas.getContext("2d");
+        patternCtx.fillStyle = "#16181f";
+        patternCtx.fillRect(0, 0, tile * 2, tile * 2);
+        patternCtx.fillStyle = "#212530";
+        patternCtx.fillRect(0, 0, tile, tile);
+        patternCtx.fillRect(tile, tile, tile, tile);
+        checkerPattern = ctx.createPattern(patternCanvas, "repeat");
+        checkerPatternTile = tile;
+      }
+
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, w, h);
       ctx.clip();
-
-      ctx.fillStyle = "#16181f";
+      ctx.fillStyle = checkerPattern;
       ctx.fillRect(x, y, w, h);
-
-      ctx.fillStyle = "#212530";
-      const startCol = Math.floor(x / tile);
-      const endCol = Math.ceil((x + w) / tile);
-      const startRow = Math.floor(y / tile);
-      const endRow = Math.ceil((y + h) / tile);
-
-      for (let r = startRow; r < endRow; r++) {
-        for (let c = startCol; c < endCol; c++) {
-          if ((r + c) % 2 === 0) {
-            ctx.fillRect(c * tile, r * tile, tile, tile);
-          }
-        }
-      }
       ctx.restore();
     }
 
@@ -200,6 +203,7 @@ export function mountStudio(state = createStudioState()) {
       schedulePersistedStateSave,
       requestViewportRender: (...args) => requestViewportRender(...args),
       recomputeNormalMap: (...args) => generationService.recomputeNormalMap(...args),
+      generateNormalMapAsync: (...args) => generationService.generateNormalMapAsync(...args),
       updateRelightRender,
       setComputeStatus,
       showError,
@@ -307,7 +311,7 @@ export function mountStudio(state = createStudioState()) {
       const safeZoom = Math.max(0.05, state.zoom);
       const sidePx = Math.max(
         1,
-        Math.min(1024, w, h, Math.floor(previewRect.width / safeZoom))
+        Math.min(512, w, h, Math.floor(previewRect.width / safeZoom))
       );
       const targetLeft = (previewRect.x - panelLeft) / safeZoom;
       const targetRight = (previewRect.x + previewRect.width - panelLeft) / safeZoom;
@@ -334,75 +338,93 @@ export function mountStudio(state = createStudioState()) {
     }
 
     /**
-     * Render relighted sprite cheaply from cached prepared lighting data (scoped to active region).
+     * Render relighted sprite from cached prepared lighting data (scoped to active region).
      */
     function updateRelightRender() {
       if (!state.lighterLoaded || !state.sprite || !state.normal || !state.relight.enabled) return;
 
-      try {
-        const {
-          createLightMaskGenerator,
-          defaultLightMaskOptions,
-          defaultNormalMapLightOptions,
-          prepareNormalMapLighting,
-          renderPreparedNormalMapLighting,
-        } = state.lighter;
+      const region = getSquareViewportRelightRegion();
+      const sprite = state.sprite;
+      const normal = state.normal;
+      const frameId = state.frames?.[state.activeFrameIndex]?.id || "active-frame";
+      const normalRevision = state.normalRevision;
+      const key = `${frameId}:${normalRevision}:${region.x},${region.y},${region.width},${region.height}`;
+      const lx = state.relight.pointerPos
+        ? state.relight.pointerPos.x - region.x
+        : region.width * 0.5 +
+          Math.cos((Number(state.relight.angle) * Math.PI) / 180) *
+            Math.max(48, Math.min(region.width, region.height) * 0.35);
+      const ly = state.relight.pointerPos
+        ? state.relight.pointerPos.y - region.y
+        : region.height * 0.5 -
+          Math.sin((Number(state.relight.angle) * Math.PI) / 180) *
+            Math.max(48, Math.min(region.width, region.height) * 0.35);
 
-        const targetRegion = getSquareViewportRelightRegion();
-        const regionChanged =
-          !state.preparedRegion ||
-          state.preparedRegion.x !== targetRegion.x ||
-          state.preparedRegion.y !== targetRegion.y ||
-          state.preparedRegion.width !== targetRegion.width ||
-          state.preparedRegion.height !== targetRegion.height;
+      const { defaultNormalMapLightOptions } = state.lighter;
+      const lightOptions = {
+        ...defaultNormalMapLightOptions(region.width, region.height),
+        position: { x: lx, y: ly },
+        height: Number(state.relight.height),
+        brightness: Number(state.relight.brightness),
+        ambient: Number(state.relight.ambient),
+        invertY: Boolean(state.options.invertY),
+      };
 
-        if (!state.preparedLighting || regionChanged) {
-          const inputSlice = extractSubImage(state.sprite, targetRegion);
-          const normSlice = extractSubImage(state.normal, targetRegion);
-          const mask = createLightMaskGenerator(inputSlice).generate(defaultLightMaskOptions());
-          state.preparedLighting = prepareNormalMapLighting(inputSlice, normSlice, mask);
-          state.preparedRegion = targetRegion;
-          persistActiveFrameAliases();
-        }
+      relightWorkerClient.render({
+        key,
+        getInput: () => ({
+          sprite: extractSubImage(sprite, region),
+          normal: extractSubImage(normal, region),
+        }),
+        options: lightOptions,
+        onResult: (lit) => {
+          if (
+            state.sprite !== sprite ||
+            state.normalRevision !== normalRevision ||
+            !state.relight.enabled
+          ) {
+            return;
+          }
 
-        const region = state.preparedRegion;
-        const fullW = state.sprite.width;
-        const fullH = state.sprite.height;
+          const fullW = sprite.width;
+          const fullH = sprite.height;
+          if (state.relightCanvas.width !== fullW || state.relightCanvas.height !== fullH) {
+            state.relightCanvas.width = fullW;
+            state.relightCanvas.height = fullH;
+            state.relightDrawnRegion = null;
+          }
 
-        let lx;
-        let ly;
-        if (state.relight.pointerPos) {
-          lx = state.relight.pointerPos.x - region.x;
-          ly = state.relight.pointerPos.y - region.y;
-        } else {
-          const rad = (Number(state.relight.angle) * Math.PI) / 180;
-          const orbitRadius = Math.max(48, Math.min(region.width, region.height) * 0.35);
-          lx = region.width * 0.5 + Math.cos(rad) * orbitRadius;
-          ly = region.height * 0.5 - Math.sin(rad) * orbitRadius;
-        }
-
-        const baseLightOpts = defaultNormalMapLightOptions(region.width, region.height);
-        const lit = renderPreparedNormalMapLighting(state.preparedLighting, {
-          ...baseLightOpts,
-          position: { x: lx, y: ly },
-          height: Number(state.relight.height),
-          brightness: Number(state.relight.brightness),
-          ambient: Number(state.relight.ambient),
-          invertY: Boolean(state.options.invertY),
-        });
-
-        if (state.relightCanvas.width !== fullW || state.relightCanvas.height !== fullH) {
-          state.relightCanvas.width = fullW;
-          state.relightCanvas.height = fullH;
-        }
-        state.relightCtx.clearRect(0, 0, fullW, fullH);
-        const imgData = new ImageData(new Uint8ClampedArray(lit.data), region.width, region.height);
-        state.relightCtx.putImageData(imgData, region.x, region.y);
-
-        requestViewportRender();
-      } catch (err) {
-        showError(`Relight preview error: ${err?.message || err}`);
-      }
+          const previousRegion = state.relightDrawnRegion;
+          const regionChanged =
+            !previousRegion ||
+            previousRegion.x !== region.x ||
+            previousRegion.y !== region.y ||
+            previousRegion.width !== region.width ||
+            previousRegion.height !== region.height;
+          if (previousRegion && regionChanged) {
+            state.relightCtx.clearRect(
+              previousRegion.x,
+              previousRegion.y,
+              previousRegion.width,
+              previousRegion.height
+            );
+          }
+          state.relightCtx.putImageData(
+            new ImageData(new Uint8ClampedArray(lit.data), lit.width, lit.height),
+            region.x,
+            region.y
+          );
+          const preparedChanged = state.preparedLighting?.workerKey !== key;
+          if (preparedChanged) {
+            state.preparedLighting = { workerKey: key };
+            state.preparedRegion = region;
+          }
+          if (regionChanged) state.relightDrawnRegion = { ...region };
+          if (preparedChanged || regionChanged) persistActiveFrameAliases();
+          requestViewportRender();
+        },
+        onError: (err) => showError(`Relight preview error: ${err?.message || err}`),
+      });
     }
 
     /**
@@ -505,7 +527,6 @@ export function mountStudio(state = createStudioState()) {
       showError,
       requestViewportRender,
       updateRelightRender,
-      getSquareViewportRelightRegion,
     });
     const {
       detectPaintedLightAngle,
@@ -685,6 +706,8 @@ export function mountStudio(state = createStudioState()) {
         persistence.dispose();
         resizeObserver.disconnect();
         stopPlayback();
+        generationService.cancel();
+        relightWorkerClient.terminate();
       },
     };
 }

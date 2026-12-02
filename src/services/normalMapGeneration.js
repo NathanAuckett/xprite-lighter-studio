@@ -1,4 +1,6 @@
-import { extractSubImage } from "./imageBuffers.js";
+import { extractSubImage, resizePixelBuffer } from "./imageBuffers.js";
+import { createNormalMapWorkerClient } from "./normalMapWorkerClient.js";
+import { addCoverageRegion, getUncoveredRegions } from "./regionCoverage.js";
 
 export function createNormalMapGeneration({
   state,
@@ -9,8 +11,20 @@ export function createNormalMapGeneration({
   showError,
   requestViewportRender,
   updateRelightRender,
-  getSquareViewportRelightRegion,
 }) {
+const workerClient = createNormalMapWorkerClient();
+const spriteIds = new WeakMap();
+let nextSpriteId = 0;
+
+function getSpriteId(sprite) {
+  let id = spriteIds.get(sprite);
+  if (!id) {
+    id = `sprite-${++nextSpriteId}`;
+    spriteIds.set(sprite, id);
+  }
+  return id;
+}
+
 function detectPaintedLightAngle() {
   if (!state.lighterLoaded || !state.sprite) return null;
 
@@ -19,16 +33,17 @@ function detectPaintedLightAngle() {
     sampleRegion.width === state.sprite.width && sampleRegion.height === state.sprite.height
       ? state.sprite
       : extractSubImage(state.sprite, sampleRegion);
+  const reducedInput = resizePixelBuffer(sampleInput, 512);
 
   let rawResult = null;
   if (typeof state.lighter.estimatePaintedLight === "function") {
-    rawResult = state.lighter.estimatePaintedLight(sampleInput);
+    rawResult = state.lighter.estimatePaintedLight(reducedInput);
   }
   if (
     (rawResult === null || rawResult === undefined) &&
     typeof state.lighter.createNormalMapGenerator === "function"
   ) {
-    const tempGen = state.lighter.createNormalMapGenerator(sampleInput);
+    const tempGen = state.lighter.createNormalMapGenerator(reducedInput);
     if (typeof tempGen.suggestPaintedLightAngle === "function") {
       rawResult = tempGen.suggestPaintedLightAngle();
     }
@@ -72,11 +87,7 @@ function compositeNormalRegion(subNormal, region) {
     );
   }
 
-  const imgData = new ImageData(
-    new Uint8ClampedArray(subData),
-    subNormal.width,
-    subNormal.height
-  );
+  const imgData = new ImageData(subData, subNormal.width, subNormal.height);
   state.normalCtx.putImageData(imgData, x, y);
 }
 
@@ -163,12 +174,13 @@ function getVisibleSpriteRegion(paddingPx = 48, maxDim = Infinity) {
 /**
  * Debounce/coalesce recomputation so rapid slider drags never queue up stale work.
  */
-function scheduleRecompute(immediate = false, forceFull = false, delayMs = 500) {
+function scheduleRecompute(immediate = false, forceFull = false, delayMs = 120) {
   if (state.pendingRecomputeTimer !== null) {
     clearTimeout(state.pendingRecomputeTimer);
     state.pendingRecomputeTimer = null;
   }
   const seq = ++state.recomputeSeq;
+  workerClient.cancelPending();
 
   if (immediate) {
     recomputeNormalMap({ forceFull, seq });
@@ -190,22 +202,23 @@ function scheduleRecompute(immediate = false, forceFull = false, delayMs = 500) 
   }, delayMs);
 }
 
-function recomputeNormalMap({ forceFull = false, seq = state.recomputeSeq } = {}) {
-  if (!state.lighterLoaded || !state.sprite) return;
-  if (seq !== state.recomputeSeq) return;
+async function recomputeNormalMap({ forceFull = false, seq } = {}) {
+  if (seq === undefined) {
+    if (state.pendingRecomputeTimer !== null) {
+      clearTimeout(state.pendingRecomputeTimer);
+      state.pendingRecomputeTimer = null;
+    }
+    seq = ++state.recomputeSeq;
+    workerClient.cancelPending();
+  }
+  if (!state.lighterLoaded || !state.sprite) return false;
+  if (seq !== state.recomputeSeq) return false;
+  const sprite = state.sprite;
 
   const t0 = performance.now();
   setComputeStatus(forceFull ? "Generating Full…" : "Generating…", "pending");
 
   try {
-    const {
-      createNormalMapGenerator,
-      generateNormalMap,
-      createLightMaskGenerator,
-      defaultLightMaskOptions,
-      prepareNormalMapLighting,
-    } = state.lighter;
-
     const genOpts = {
       preset: state.options.preset,
       shapeStrength: Number(state.options.shapeStrength),
@@ -229,81 +242,101 @@ function recomputeNormalMap({ forceFull = false, seq = state.recomputeSeq } = {}
       region.width === state.sprite.width &&
       region.height === state.sprite.height;
 
-    const regionKey = `${region.x},${region.y},${region.width},${region.height}`;
-    const inputSlice = isFullCover ? state.sprite : extractSubImage(state.sprite, region);
-
-    let subNormal;
-    if (typeof createNormalMapGenerator === "function") {
-      if (
-        !state.generatorInstance ||
-        state.generatorSpriteRef !== state.sprite ||
-        state.generatorRegionKey !== regionKey
-      ) {
-        state.generatorInstance = createNormalMapGenerator(inputSlice);
-        state.generatorSpriteRef = state.sprite;
-        state.generatorRegionKey = regionKey;
-      }
-      subNormal = state.generatorInstance.generate(genOpts);
-    } else {
-      subNormal = generateNormalMap(inputSlice, genOpts);
+    if (getUncoveredRegions(region, state.normalCoverage || []).length === 0) {
+      if (state.relight.enabled) updateRelightRender();
+      const modeTag = isFullCover ? "Full" : `ROI ${region.width}×${region.height}`;
+      setComputeStatus(`Cached ${modeTag}`, "success");
+      requestViewportRender();
+      return true;
     }
 
-    if (seq !== state.recomputeSeq) return;
+    const regionKey = `${region.x},${region.y},${region.width},${region.height}`;
+    const inputSlice = isFullCover ? state.sprite : extractSubImage(state.sprite, region);
+    const frameId = state.frames?.[state.activeFrameIndex]?.id || getSpriteId(sprite);
+    const subNormal = await workerClient.generate(
+      inputSlice,
+      genOpts,
+      `${frameId}:${regionKey}`,
+      {
+        transferInput: !isFullCover,
+        onPreview: (preview) => {
+          if (seq !== state.recomputeSeq || state.sprite !== sprite) return;
+          const uncoveredRegions = getUncoveredRegions(region, state.normalCoverage || []);
+          if (uncoveredRegions.length === 0) return;
+          const previewCanvas = document.createElement("canvas");
+          previewCanvas.width = preview.width;
+          previewCanvas.height = preview.height;
+          const previewCtx = previewCanvas.getContext("2d");
+          previewCtx.putImageData(
+            new ImageData(new Uint8ClampedArray(preview.data), preview.width, preview.height),
+            0,
+            0
+          );
+          state.normalCtx.imageSmoothingEnabled = false;
+          for (const uncovered of uncoveredRegions) {
+            const sx = ((uncovered.x - region.x) / region.width) * preview.width;
+            const sy = ((uncovered.y - region.y) / region.height) * preview.height;
+            const sw = (uncovered.width / region.width) * preview.width;
+            const sh = (uncovered.height / region.height) * preview.height;
+            state.normalCtx.drawImage(
+              previewCanvas,
+              sx,
+              sy,
+              sw,
+              sh,
+              uncovered.x,
+              uncovered.y,
+              uncovered.width,
+              uncovered.height
+            );
+          }
+          requestViewportRender();
+        },
+      }
+    );
+
+    if (seq !== state.recomputeSeq || state.sprite !== sprite) return false;
 
     if (isFullCover) {
       state.normal = subNormal;
       writeBufferToCanvas(subNormal, state.normalCanvas, state.normalCtx);
       state.normalIsFull = true;
+      state.normalCoverage = [{ x: 0, y: 0, width: sprite.width, height: sprite.height }];
     } else {
       compositeNormalRegion(subNormal, region);
       state.normalIsFull = false;
+      state.normalCoverage = addCoverageRegion(state.normalCoverage || [], region);
     }
+    state.generatorInstance = null;
+    state.generatorSpriteRef = sprite;
+    state.generatorRegionKey = null;
+    state.normalRevision++;
+    state.preparedLighting = null;
+    state.preparedRegion = null;
 
     persistActiveFrameAliases();
     state.downloadReady = true;
 
-    // Prepare relighting cache for the active region if relight preview is enabled
-    if (
-      state.relight.enabled &&
-      typeof createLightMaskGenerator === "function" &&
-      typeof prepareNormalMapLighting === "function"
-    ) {
-      const relightRegion = getSquareViewportRelightRegion();
-      const relightInput =
-        relightRegion.x === region.x &&
-        relightRegion.y === region.y &&
-        relightRegion.width === region.width &&
-        relightRegion.height === region.height
-          ? inputSlice
-          : extractSubImage(state.sprite, relightRegion);
-      const relightNormal =
-        relightRegion.x === region.x &&
-        relightRegion.y === region.y &&
-        relightRegion.width === region.width &&
-        relightRegion.height === region.height
-          ? subNormal
-          : extractSubImage(state.normal, relightRegion);
-
-      const mask = createLightMaskGenerator(relightInput).generate(defaultLightMaskOptions());
-      state.preparedLighting = prepareNormalMapLighting(relightInput, relightNormal, mask);
-      state.preparedRegion = relightRegion;
-      persistActiveFrameAliases();
-      updateRelightRender();
-    } else {
-      state.preparedLighting = null;
-      state.preparedRegion = null;
-      persistActiveFrameAliases();
-    }
+    if (state.relight.enabled) updateRelightRender();
 
     const dt = Math.max(1, Math.round(performance.now() - t0));
     const modeTag = isFullCover ? "Full" : `ROI ${region.width}×${region.height}`;
     setComputeStatus(`${modeTag} · ${dt} ms`, "success");
 
     requestViewportRender();
+    return true;
   } catch (err) {
+    if (seq !== state.recomputeSeq || state.sprite !== sprite || err?.name === "AbortError") {
+      return false;
+    }
     setComputeStatus("Error", "error");
     showError(`Normal generation error: ${err?.message || err}`);
+    return false;
   }
+}
+
+function generateNormalMapAsync(sprite, options, cacheKey) {
+  return workerClient.generate(sprite, options, cacheKey, { transferInput: false });
 }
 
   return {
@@ -312,5 +345,7 @@ function recomputeNormalMap({ forceFull = false, seq = state.recomputeSeq } = {}
     getVisibleSpriteRegion,
     scheduleRecompute,
     recomputeNormalMap,
+    generateNormalMapAsync,
+    cancel: workerClient.terminate,
   };
 }

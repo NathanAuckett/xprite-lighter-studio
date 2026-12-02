@@ -30,7 +30,10 @@ export function createStudioExporter({
     if (!state.sprite || state.frames.length === 0) return;
 
     if (mode === "current") {
-      if (!state.normalIsFull) recomputeNormalMap({ forceFull: true });
+      if (!state.normalIsFull) {
+        const generated = await recomputeNormalMap({ forceFull: true });
+        if (!generated || !state.normalIsFull) return;
+      }
       const activeFrame = state.frames[state.activeFrameIndex];
       const blob = await frameNormalToPngBlob(activeFrame);
       if (!blob) {

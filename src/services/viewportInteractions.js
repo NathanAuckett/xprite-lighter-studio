@@ -158,12 +158,19 @@ export function createViewportInteractions({
         scheduleRelightRender();
       }
     }
+    if (wasRightDraggingLight) scheduleRelightRender();
     if (wasPanning || wasDraggingSplit || wasRightDraggingLight) {
       schedulePersistedStateSave();
     }
   }
 
-  function onPointerLeave() {
+  function onPointerLeave(event) {
+    if (
+      state.isRightDraggingLight &&
+      event.currentTarget.hasPointerCapture(event.pointerId)
+    ) {
+      return;
+    }
     state.isRightDraggingLight = false;
   }
 

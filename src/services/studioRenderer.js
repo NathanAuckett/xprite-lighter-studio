@@ -1,4 +1,16 @@
-export function createStudioRenderer({ state, els, mainCtx, drawCheckerboard, getRelightPreviewViewportRect }) {
+export function shouldShowRelightPreview(state) {
+  return Boolean(
+    state.relight.enabled && (state.preparedLighting || state.relightDrawnRegion)
+  );
+}
+
+export function createStudioRenderer({
+  state,
+  els,
+  mainCtx,
+  drawCheckerboard,
+  getRelightPreviewViewportRect,
+}) {
 function drawPixelGrid(ctx, x, y, drawW, drawH, imgW, imgH, zoom, cw, ch) {
   if (!state.showGrid || zoom < 8) return;
 
@@ -96,12 +108,12 @@ function renderViewport() {
   const centerX = cw / 2 + state.panX * dpr;
   const centerY = ch / 2 + state.panY * dpr;
 
-  const rightCanvas =
-    state.relight.enabled && state.preparedLighting ? state.relightCanvas : state.normalCanvas;
-  const rightLabel =
-    state.relight.enabled && state.preparedLighting ? "RELIGHT PREVIEW" : "NORMAL MAP";
-  const activeRelightRegion =
-    state.relight.enabled && state.preparedLighting ? state.preparedRegion : null;
+  const isRelightPreviewVisible = shouldShowRelightPreview(state);
+  const rightCanvas = isRelightPreviewVisible ? state.relightCanvas : state.normalCanvas;
+  const rightLabel = isRelightPreviewVisible ? "RELIGHT PREVIEW" : "NORMAL MAP";
+  const activeRelightRegion = isRelightPreviewVisible
+    ? state.preparedRegion || state.relightDrawnRegion
+    : null;
 
   state.splitHandleVisible = false;
 
@@ -117,23 +129,28 @@ function renderViewport() {
     };
   };
 
-  const getViewportAnchoredBorderRect = () => {
+  const getRelightWindowRect = (region, x, y, w, h) => {
+    const regionRect = getRegionScreenRect(region, x, y, w, h);
+    if (!regionRect) return null;
+
     const previewRect = getRelightPreviewViewportRect(rect.width, rect.height);
+    const previewX = previewRect.x * dpr;
+    const previewY = previewRect.y * dpr;
+    const previewW = previewRect.width * dpr;
+    const previewH = previewRect.height * dpr;
     return {
-      x: previewRect.x * dpr,
-      y: previewRect.y * dpr,
-      w: previewRect.width * dpr,
-      h: previewRect.height * dpr,
+      ...regionRect,
+      x: previewX + (previewW - regionRect.w) / 2,
+      y: previewY + (previewH - regionRect.h) / 2,
     };
   };
 
-  const drawFramedSprite = (imgCanvas, x, y, w, h, label, regionRect = null, isRelight = false) => {
+  const drawFramedSprite = (imgCanvas, x, y, w, h, label, regionRect = null) => {
     const visX = Math.max(0, x);
     const visY = Math.max(0, y);
     const visW = Math.min(cw, x + w) - visX;
     const visH = Math.min(ch, y + h) - visY;
-    const liveBorderRect = isRelight ? getViewportAnchoredBorderRect() : null;
-    const clipRect = liveBorderRect || regionRect;
+    const clipRect = regionRect;
 
     if (visW > 0 && visH > 0) {
       if (clipRect) {
@@ -173,8 +190,8 @@ function renderViewport() {
     mainCtx.lineWidth = Math.max(1, dpr);
     mainCtx.strokeRect(x, y, w, h);
 
-    // White border tracks the viewport frame during drag and stays inside the viewport
-    const borderRect = liveBorderRect || regionRect;
+    // White border marks the generated region shown in this preview.
+    const borderRect = regionRect;
     if (borderRect) {
       mainCtx.save();
       mainCtx.strokeStyle = "#ffffff";
@@ -207,9 +224,8 @@ function renderViewport() {
     const leftX = Math.round(centerX - totalW / 2);
     const rightX = leftX + sw + gap;
     const topY = Math.round(centerY - sh / 2);
-    const isRelightActive = Boolean(state.relight.enabled && state.preparedLighting);
-    const rightRegionRect = isRelightActive
-      ? getRegionScreenRect(activeRelightRegion, rightX, topY, sw, sh)
+    const rightRegionRect = isRelightPreviewVisible
+      ? getRelightWindowRect(activeRelightRegion, rightX, topY, sw, sh)
       : null;
 
     drawFramedSprite(state.sourceCanvas, leftX, topY, sw, sh, "ALBEDO");
@@ -220,8 +236,7 @@ function renderViewport() {
       sw,
       sh,
       rightLabel,
-      rightRegionRect,
-      isRelightActive
+      rightRegionRect
     );
   } else if (state.viewMode === "split") {
     const x = Math.round(centerX - sw / 2);
@@ -230,11 +245,8 @@ function renderViewport() {
     const visY = Math.max(0, y);
     const visW = Math.min(cw, x + sw) - visX;
     const visH = Math.min(ch, y + sh) - visY;
-    const isRelightActive = Boolean(state.relight.enabled && state.preparedLighting);
-    const regionRect = getRegionScreenRect(activeRelightRegion, x, y, sw, sh);
-    const borderRect = isRelightActive
-      ? getViewportAnchoredBorderRect() || regionRect
-      : regionRect;
+    const regionRect = getRelightWindowRect(activeRelightRegion, x, y, sw, sh);
+    const borderRect = regionRect;
 
     if (visW > 0 && visH > 0) {
       if (borderRect) {
@@ -301,11 +313,8 @@ function renderViewport() {
     const visY = Math.max(0, y);
     const visW = Math.min(cw, x + sw) - visX;
     const visH = Math.min(ch, y + sh) - visY;
-    const isRelightActive = Boolean(state.relight.enabled && state.preparedLighting);
-    const regionRect = getRegionScreenRect(activeRelightRegion, x, y, sw, sh);
-    const borderRect = isRelightActive
-      ? getViewportAnchoredBorderRect() || regionRect
-      : regionRect;
+    const regionRect = getRelightWindowRect(activeRelightRegion, x, y, sw, sh);
+    const borderRect = regionRect;
 
     if (visW > 0 && visH > 0) {
       drawCheckerboard(mainCtx, visX, visY, visW, visH, dpr);
@@ -359,9 +368,8 @@ function renderViewport() {
   } else if (state.viewMode === "normal") {
     const x = Math.round(centerX - sw / 2);
     const y = Math.round(centerY - sh / 2);
-    const isRelightActive = Boolean(state.relight.enabled && state.preparedLighting);
-    const regionRect = isRelightActive
-      ? getRegionScreenRect(activeRelightRegion, x, y, sw, sh)
+    const regionRect = isRelightPreviewVisible
+      ? getRelightWindowRect(activeRelightRegion, x, y, sw, sh)
       : null;
     drawFramedSprite(
       state.normal ? rightCanvas : null,
@@ -370,8 +378,7 @@ function renderViewport() {
       sw,
       sh,
       rightLabel,
-      regionRect,
-      isRelightActive
+      regionRect
     );
   } else if (state.viewMode === "source") {
     const x = Math.round(centerX - sw / 2);

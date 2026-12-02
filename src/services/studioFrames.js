@@ -6,6 +6,7 @@ export function createStudioFrameManager({
   schedulePersistedStateSave,
   requestViewportRender,
   recomputeNormalMap,
+  generateNormalMapAsync,
   updateRelightRender,
   setComputeStatus,
   showError,
@@ -46,14 +47,32 @@ function createFrameRecord(spriteObj, meta = {}, index = 0) {
     normalCanvas,
     normalCtx,
     normalIsFull: false,
+    normalCoverage: [],
+    normalRevision: 0,
     relightCanvas,
     relightCtx,
+    relightDrawnRegion: null,
     preparedLighting: null,
     preparedRegion: null,
     generatorInstance: null,
     generatorRegionKey: null,
-    thumbUrl: sourceCanvas.toDataURL("image/png"),
+    thumbUrl: createFrameThumbnail(sourceCanvas),
   };
+}
+
+function createFrameThumbnail(sourceCanvas) {
+  const maxDimension = 128;
+  const scale = Math.min(
+    1,
+    maxDimension / Math.max(sourceCanvas.width, sourceCanvas.height)
+  );
+  const thumbnail = document.createElement("canvas");
+  thumbnail.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+  thumbnail.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+  const ctx = thumbnail.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sourceCanvas, 0, 0, thumbnail.width, thumbnail.height);
+  return thumbnail.toDataURL("image/png");
 }
 
 /**
@@ -70,8 +89,11 @@ function syncActiveFrameAliases() {
     state.normalCanvas = null;
     state.normalCtx = null;
     state.normalIsFull = false;
+    state.normalCoverage = [];
+    state.normalRevision = 0;
     state.relightCanvas = null;
     state.relightCtx = null;
+    state.relightDrawnRegion = null;
     state.preparedLighting = null;
     state.preparedRegion = null;
     state.generatorInstance = null;
@@ -88,8 +110,11 @@ function syncActiveFrameAliases() {
   state.normalCanvas = frame.normalCanvas;
   state.normalCtx = frame.normalCtx;
   state.normalIsFull = frame.normalIsFull;
+  state.normalCoverage = frame.normalCoverage;
+  state.normalRevision = frame.normalRevision;
   state.relightCanvas = frame.relightCanvas;
   state.relightCtx = frame.relightCtx;
+  state.relightDrawnRegion = frame.relightDrawnRegion;
   state.preparedLighting = frame.preparedLighting;
   state.preparedRegion = frame.preparedRegion;
   state.generatorInstance = frame.generatorInstance;
@@ -106,8 +131,11 @@ function persistActiveFrameAliases() {
   if (!frame) return;
   frame.normal = state.normal;
   frame.normalIsFull = state.normalIsFull;
+  frame.normalCoverage = state.normalCoverage;
+  frame.normalRevision = state.normalRevision;
   frame.preparedLighting = state.preparedLighting;
   frame.preparedRegion = state.preparedRegion;
+  frame.relightDrawnRegion = state.relightDrawnRegion;
   frame.generatorInstance = state.generatorInstance;
   frame.generatorRegionKey = state.generatorRegionKey;
 }
@@ -118,10 +146,14 @@ function persistActiveFrameAliases() {
 function invalidateAllFrames() {
   for (const f of state.frames) {
     f.normalIsFull = false;
+    f.normalCoverage = [];
+    f.normalRevision++;
     f.preparedLighting = null;
     f.preparedRegion = null;
   }
   state.normalIsFull = false;
+  state.normalCoverage = [];
+  state.normalRevision = state.frames[state.activeFrameIndex]?.normalRevision ?? 0;
   state.preparedLighting = null;
   state.preparedRegion = null;
 }
@@ -203,7 +235,6 @@ async function ensureAllFramesGenerated() {
   const token = ++state.batchGenerationToken;
   state.isBatchGenerating = true;
 
-  const { createNormalMapGenerator, generateNormalMap } = state.lighter;
   const genOpts = {
     preset: state.options.preset,
     shapeStrength: Number(state.options.shapeStrength),
@@ -232,21 +263,22 @@ async function ensureAllFramesGenerated() {
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (token !== state.batchGenerationToken) return false;
 
-      const fullRegionKey = `0,0,${frame.sprite.width},${frame.sprite.height}`;
-      let fullNormal;
-      if (typeof createNormalMapGenerator === "function") {
-        if (!frame.generatorInstance || frame.generatorRegionKey !== fullRegionKey) {
-          frame.generatorInstance = createNormalMapGenerator(frame.sprite);
-          frame.generatorRegionKey = fullRegionKey;
-        }
-        fullNormal = frame.generatorInstance.generate(genOpts);
-      } else {
-        fullNormal = generateNormalMap(frame.sprite, genOpts);
-      }
+      const fullNormal = await generateNormalMapAsync(
+        frame.sprite,
+        genOpts,
+        `${frame.id}:full`
+      );
+      if (token !== state.batchGenerationToken) return false;
 
       frame.normal = fullNormal;
       writeBufferToCanvas(fullNormal, frame.normalCanvas, frame.normalCtx);
       frame.normalIsFull = true;
+      frame.normalRevision++;
+      frame.normalCoverage = [
+        { x: 0, y: 0, width: frame.sprite.width, height: frame.sprite.height },
+      ];
+      frame.generatorInstance = null;
+      frame.generatorRegionKey = null;
       frame.preparedLighting = null;
       frame.preparedRegion = null;
 
@@ -265,6 +297,7 @@ async function ensureAllFramesGenerated() {
     state.downloadReady = true;
     return true;
   } catch (err) {
+    if (token !== state.batchGenerationToken || err?.name === "AbortError") return false;
     setComputeStatus("Error", "error");
     showError(`Batch normal generation error: ${err?.message || err}`);
     return false;
