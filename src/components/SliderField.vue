@@ -8,9 +8,18 @@
         </div>
         <span class="block text-[11px] text-slate-500">{{ description }}</span>
       </div>
-      <span :id="valueId" class="shrink-0 text-xs font-mono" :class="tone === 'amber' ? 'text-amber-300' : 'text-indigo-300'">{{ initialValue }}{{ suffix }}</span>
+      <span :id="valueId" class="shrink-0 text-xs font-mono" :class="tone === 'amber' ? 'text-amber-300' : 'text-indigo-300'">{{ modelValue }}{{ suffix }}</span>
     </div>
-    <input :id="id" type="range" :min="min" :max="max" :step="step" :value="initialValue" class="studio-slider" />
+    <input
+      :id="id"
+      type="range"
+      :min="min"
+      :max="max"
+      :step="step"
+      :value="modelValue"
+      class="studio-slider"
+      @input="$emit('update:modelValue', Number($event.target.value))"
+    />
   </div>
 </template>
 
@@ -25,8 +34,10 @@ defineProps({
   min: { type: Number, required: true },
   max: { type: Number, required: true },
   step: { type: Number, required: true },
-  initialValue: { type: Number, required: true },
+  modelValue: { type: Number, required: true },
   suffix: { type: String, default: "" },
   tone: { type: String, default: "indigo" },
 });
+
+defineEmits(["update:modelValue"]);
 </script>

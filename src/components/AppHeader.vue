@@ -14,8 +14,16 @@
             <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100 truncate">
               Pixel Normal Map Studio
             </h1>
-            <span id="module-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Loading @xprite/lighter…
+            <span
+              id="module-badge"
+              class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono border"
+              :class="{
+                'bg-amber-500/15 text-amber-300 border-amber-500/30': state.moduleStatus === 'loading',
+                'bg-emerald-500/15 text-emerald-300 border-emerald-500/30': state.moduleStatus === 'ready',
+                'bg-rose-500/15 text-rose-300 border-rose-500/30': state.moduleStatus === 'error',
+              }"
+            >
+              {{ state.moduleStatus === "ready" ? "@xprite/lighter ready" : state.moduleStatus === "error" ? "Module load failed" : "Loading @xprite/lighter…" }}
             </span>
           </div>
         </div>
@@ -71,9 +79,9 @@
           <button
             id="download-btn"
             type="button"
-            disabled
+            :disabled="!state.downloadReady"
             aria-haspopup="true"
-            aria-expanded="false"
+            :aria-expanded="state.downloadMenuOpen ? 'true' : 'false'"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white shadow-sm shadow-indigo-950/60 transition"
           >
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -90,7 +98,8 @@
           <div
             id="download-menu"
             role="menu"
-            class="hidden absolute right-0 mt-1.5 w-64 rounded-xl bg-[#161a24] border border-slate-700/90 shadow-xl shadow-black/60 py-1.5 z-30"
+            v-show="state.downloadMenuOpen"
+            class="absolute right-0 mt-1.5 w-64 rounded-xl bg-[#161a24] border border-slate-700/90 shadow-xl shadow-black/60 py-1.5 z-30"
           >
             <button
               type="button"
@@ -127,4 +136,9 @@
 
 <script setup>
 import BaseButton from "./BaseButton.vue";
+
+defineProps({
+  state: { type: Object, required: true },
+  actions: { type: Object, default: null },
+});
 </script>

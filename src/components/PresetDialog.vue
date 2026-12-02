@@ -2,8 +2,9 @@
 <!-- Custom Preset Dialog -->
     <div
       id="preset-modal"
-      class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2"
-      aria-hidden="true"
+      v-show="state.presetDialogOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2"
+      :aria-hidden="!state.presetDialogOpen"
     >
       <section
         role="dialog"
@@ -44,11 +45,12 @@
         <textarea
           id="preset-json"
           rows="24"
+          v-model="state.presetDraft"
           spellcheck="false"
           aria-label="Custom preset JSON"
           class="w-full rounded-lg bg-slate-950 border border-slate-700/80 px-3 py-2 text-xs leading-relaxed font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
         ></textarea>
-        <p id="preset-error" class="hidden text-xs text-rose-300" role="alert"></p>
+        <p v-if="state.presetError" id="preset-error" class="text-xs text-rose-300" role="alert">{{ state.presetError }}</p>
         <button
           id="preset-apply-btn"
           type="button"
@@ -60,3 +62,10 @@
       </section>
     </div>
 </template>
+
+<script setup>
+defineProps({
+  state: { type: Object, required: true },
+  actions: { type: Object, default: null },
+});
+</script>

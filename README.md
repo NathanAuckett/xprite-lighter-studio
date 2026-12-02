@@ -32,6 +32,8 @@ npm test
 ## Project layout
 
 - `src/components/` contains the app shell, viewport, timeline, settings, and reusable controls.
-- `src/services/` contains image decoding, sample generation, ZIP creation, normal-map access,
-  and the existing interaction/rendering controller.
+- `src/services/` contains focused browser services for persistence, exports, frame management,
+  normal-map generation, rendering, viewport interactions, and control bindings.
+- `src/stores/` defines the reactive studio state and its defaults.
+- `tests/` contains focused Node.js regression tests for pure data and ZIP helpers.
 - `src/styles.css` and `tailwind.config.cjs` provide the local Tailwind build and pixel-art styles.
