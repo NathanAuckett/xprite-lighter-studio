@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Enforce crisp nearest-neighbor pixel art rendering everywhere */
+    .pixelated {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    canvas.pixel-canvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Subtle transparency checkerboard pattern */
+    .checkerboard {
+      background-color: #16181f;
+      background-image:
+        linear-gradient(45deg, #212530 25%, transparent 25%),
+        linear-gradient(-45deg, #212530 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #212530 75%),
+        linear-gradient(-45deg, transparent 75%, #212530 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    /* Custom sleek dark range sliders */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #272b38;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #6366f1;
+      border: 2px solid #c7d2fe;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+
+    input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #818cf8;
+    }
+
+    input[type="range"].studio-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 9999px;
+      background: #6366f1;
+      border: 2px solid #c7d2fe;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+    }
+
+    /* Thin custom scrollbars for control drawer */
+    .thin-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #2b3040;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: #3b4257;
+    }
