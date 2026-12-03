@@ -128,6 +128,15 @@
               <span class="font-medium">all images - original names</span>
               <span class="text-[10px] font-mono text-slate-400 shrink-0">.png / .zip</span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              data-export-mode="split"
+              class="download-option-btn w-full text-left px-3 py-2 text-xs text-slate-200 hover:bg-indigo-600/25 hover:text-white flex items-center justify-between gap-2 transition"
+            >
+              <span class="font-medium">split current image into tiles</span>
+              <span class="text-[10px] font-mono text-slate-400 shrink-0">.zip</span>
+            </button>
           </div>
         </div>
       </div>

@@ -11,6 +11,7 @@ export function bindStudioControls({ state, els, actions }) {
     hideError,
     invalidateAllFrames,
     loadImageFiles,
+    openSplitDialog,
     refreshPresetJson,
     renderViewport,
     requestViewportRender,
@@ -338,6 +339,10 @@ document.querySelectorAll(".download-option-btn").forEach((btn) => {
     e.stopPropagation();
     const mode = btn.dataset.exportMode || "current";
     closeDownloadMenu();
+    if (mode === "split") {
+      await openSplitDialog();
+      return;
+    }
     await exportNormalMaps(mode);
   });
 });

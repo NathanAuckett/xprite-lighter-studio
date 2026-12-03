@@ -565,6 +565,27 @@ export function mountStudio(state = createStudioState()) {
       showError,
     });
 
+    async function openSplitDialog() {
+      const frame = state.frames[state.activeFrameIndex];
+      if (!frame) return;
+
+      if (state.isPlaying) stopPlayback();
+      state.splitDialogOpen = true;
+      state.splitPreviewLoading = !frame.normalIsFull;
+      if (!frame.normalIsFull) {
+        const generated = await recomputeNormalMap({ forceFull: true });
+        if (!generated || !frame.normalIsFull) {
+          state.splitPreviewLoading = false;
+          return;
+        }
+      }
+      state.splitPreviewLoading = false;
+    }
+
+    function closeSplitDialog() {
+      state.splitDialogOpen = false;
+    }
+
     /**
      * Synchronize UI slider/checkbox states from state.options.
      */
@@ -620,6 +641,7 @@ export function mountStudio(state = createStudioState()) {
         hideError,
         invalidateAllFrames,
         loadImageFiles,
+        openSplitDialog,
         refreshPresetJson,
         renderViewport,
         requestViewportRender,
@@ -709,6 +731,8 @@ export function mountStudio(state = createStudioState()) {
         fitToViewport,
         hideError,
         loadImageFiles,
+        openSplitDialog,
+        closeSplitDialog,
         selectFrame,
         setFrames,
         setSprite,

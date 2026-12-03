@@ -27,7 +27,11 @@ the normal-map generator uses the painted-light direction and influence settings
 to guide the exported normals.
 Normal-map generation is kept region-based; splitting each region into
 independent tiles can change the library's image-wide segmentation and create
-visible seams.
+visible seams. The split export generates the complete normal map first, then
+crops it into tiles so the exported pieces match the full image. Its ZIP
+contains the full normal PNG and numbered row-major tiles; uneven dimensions
+are distributed across tile edges so every pixel is preserved. Tile names use
+five-digit, one-based numbering (for example, `00001.png`).
 
 ## Production build
 

@@ -13,6 +13,7 @@
       <ParameterPanel :state="state" :actions="studio?.actions" />
     </main>
     <PresetDialog :state="state" :actions="studio?.actions" />
+    <SplitExportDialog :state="state" :actions="studio?.actions" />
   </div>
 </template>
 
@@ -22,6 +23,7 @@ import AppHeader from "./components/AppHeader.vue";
 import ViewportWorkspace from "./components/ViewportWorkspace.vue";
 import ParameterPanel from "./components/ParameterPanel.vue";
 import PresetDialog from "./components/PresetDialog.vue";
+import SplitExportDialog from "./components/SplitExportDialog.vue";
 import { mountStudio } from "./services/studioController.js";
 import { createStudioState } from "./stores/studioState.js";
 
