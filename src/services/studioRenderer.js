@@ -145,6 +145,45 @@ function renderViewport() {
     };
   };
 
+  const drawRelightLightIndicator = (x, y, w, h, windowRect, splitClipX = null) => {
+    const lightPosition = state.relightLightPosition;
+    if (!isRelightPreviewVisible || !lightPosition || !windowRect) return;
+
+    const lightX = x + (lightPosition.x / state.sprite.width) * w;
+    const lightY = y + (lightPosition.y / state.sprite.height) * h;
+    if (
+      lightX < windowRect.x ||
+      lightX > windowRect.x + windowRect.w ||
+      lightY < windowRect.y ||
+      lightY > windowRect.y + windowRect.h
+    ) {
+      return;
+    }
+
+    const radius = 4 * dpr;
+    mainCtx.save();
+    mainCtx.beginPath();
+    mainCtx.rect(windowRect.x, windowRect.y, windowRect.w, windowRect.h);
+    mainCtx.clip();
+    if (splitClipX !== null) {
+      mainCtx.beginPath();
+      mainCtx.rect(splitClipX, 0, cw - splitClipX, ch);
+      mainCtx.clip();
+    }
+    mainCtx.beginPath();
+    mainCtx.arc(lightX, lightY, radius, 0, Math.PI * 2);
+    mainCtx.fillStyle = "rgba(15, 23, 42, 0.28)";
+    mainCtx.fill();
+    mainCtx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+    mainCtx.lineWidth = Math.max(1, dpr);
+    mainCtx.stroke();
+    mainCtx.beginPath();
+    mainCtx.arc(lightX, lightY, Math.max(1, dpr), 0, Math.PI * 2);
+    mainCtx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    mainCtx.fill();
+    mainCtx.restore();
+  };
+
   const drawFramedSprite = (imgCanvas, x, y, w, h, label, regionRect = null) => {
     const visX = Math.max(0, x);
     const visY = Math.max(0, y);
@@ -238,6 +277,7 @@ function renderViewport() {
       rightLabel,
       rightRegionRect
     );
+    drawRelightLightIndicator(rightX, topY, sw, sh, rightRegionRect);
   } else if (state.viewMode === "split") {
     const x = Math.round(centerX - sw / 2);
     const y = Math.round(centerY - sh / 2);
@@ -301,6 +341,7 @@ function renderViewport() {
       mainCtx.strokeRect(borderRect.x, borderRect.y, borderRect.w, borderRect.h);
       mainCtx.restore();
     }
+    drawRelightLightIndicator(x, y, sw, sh, borderRect, splitX);
 
     // Position DOM split handle overlay relative to the viewport
     const cssX = splitX / dpr;
@@ -348,6 +389,7 @@ function renderViewport() {
       mainCtx.strokeRect(borderRect.x, borderRect.y, borderRect.w, borderRect.h);
       mainCtx.restore();
     }
+    drawRelightLightIndicator(x, y, sw, sh, borderRect);
 
     // Corner status badge showing current blend percentage
     const pct = Math.round(state.overlayOpacity * 100);
@@ -380,6 +422,7 @@ function renderViewport() {
       rightLabel,
       regionRect
     );
+    drawRelightLightIndicator(x, y, sw, sh, regionRect);
   } else if (state.viewMode === "source") {
     const x = Math.round(centerX - sw / 2);
     const y = Math.round(centerY - sh / 2);

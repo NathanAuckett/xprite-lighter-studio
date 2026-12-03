@@ -160,7 +160,7 @@ els.toggleInvertY.addEventListener("change", () => {
 const refreshPresetFromControl = (e) => {
   if (
     e.target.matches(
-      ".studio-slider, #preset-select, #toggle-mergeOutlines, #toggle-invertY, #toggle-relight"
+      ".studio-slider, #preset-select, #toggle-mergeOutlines, #toggle-invertY, #toggle-relight, #input-relightColor"
     )
   ) {
     refreshPresetJson();
@@ -475,6 +475,18 @@ enableValueDoubleClickEdit(els.sliderRelightHeight, els.valRelightHeight, "", (c
   scheduleRelightRender();
 });
 
+els.sliderRelightRadius.addEventListener("input", () => {
+  const val = Number(els.sliderRelightRadius.value);
+  state.relight.radius = val;
+  els.valRelightRadius.textContent = `${val} px`;
+  scheduleRelightRender();
+});
+enableSliderWheel(els.sliderRelightRadius);
+enableValueDoubleClickEdit(els.sliderRelightRadius, els.valRelightRadius, " px", (clamped) => {
+  state.relight.radius = clamped;
+  scheduleRelightRender();
+});
+
 els.sliderRelightBrightness.addEventListener("input", () => {
   const val = Number(els.sliderRelightBrightness.value);
   state.relight.brightness = val;
@@ -498,6 +510,8 @@ enableValueDoubleClickEdit(els.sliderRelightAmbient, els.valRelightAmbient, "", 
   state.relight.ambient = clamped;
   scheduleRelightRender();
 });
+
+els.inputRelightColor.addEventListener("input", scheduleRelightRender);
 
 // Overlay Opacity Slider
 els.sliderOverlayOpacity.addEventListener("input", () => {

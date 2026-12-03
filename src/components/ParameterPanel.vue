@@ -97,9 +97,17 @@
 
             <div id="relight-controls" class="space-y-3.5 transition-opacity" :class="{ 'opacity-45 pointer-events-none': !state.relight.enabled }">
               <SliderField id="slider-relightAngle" v-model="state.relight.angle" value-id="val-relightAngle" label="Light Direction (°)" description="Azimuth angle of the preview point light (or right-drag canvas)" :min="-180" :max="180" :step="1" tone="amber" suffix="°" />
-              <SliderField id="slider-relightHeight" v-model="state.relight.height" value-id="val-relightHeight" label="Light Height" description="Z-elevation of the light source above the sprite plane" :min="1" :max="200" :step="1" tone="amber" />
-              <SliderField id="slider-relightBrightness" v-model="state.relight.brightness" value-id="val-relightBrightness" label="Light Brightness" description="Intensity and falloff reach of the light source" :min="50" :max="1000" :step="10" tone="amber" />
-              <SliderField id="slider-relightAmbient" v-model="state.relight.ambient" value-id="val-relightAmbient" label="Ambient" description="Base fill illumination across unlit shadow areas" :min="0" :max="255" :step="1" tone="amber" />
+              <SliderField id="slider-relightHeight" v-model="state.relight.height" value-id="val-relightHeight" label="Light Height" description="Z-elevation of the light source above the sprite plane" :min="0" :max="600" :step="1" tone="amber" />
+              <SliderField id="slider-relightRadius" v-model="state.relight.radius" value-id="val-relightRadius" label="Light Radius" description="Falloff scale in sprite pixels; smaller values confine the light more closely" :min="1" :max="256" :step="1" tone="amber" suffix=" px" />
+              <SliderField id="slider-relightBrightness" v-model="state.relight.brightness" value-id="val-relightBrightness" label="Light Brightness" description="Intensity of the preview point light" :min="0" :max="500" :step="10" tone="amber" />
+              <SliderField id="slider-relightAmbient" v-model="state.relight.ambient" value-id="val-relightAmbient" label="Ambient" description="Base fill illumination across unlit shadow areas" :min="0" :max="100" :step="1" tone="amber" />
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <label for="input-relightColor" class="block text-xs font-medium text-slate-300">Light Color</label>
+                  <span class="block text-[11px] text-slate-500">RGB tint for the preview point light</span>
+                </div>
+                <input id="input-relightColor" v-model="state.relight.color" type="color" aria-label="Light color" class="h-8 w-10 cursor-pointer rounded border border-slate-700 bg-slate-950 p-1" />
+              </div>
             </div>
           </div>
         </div>

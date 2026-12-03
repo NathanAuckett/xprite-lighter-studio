@@ -1,3 +1,10 @@
+import {
+  DEFAULT_RELIGHT_COLOR,
+  DEFAULT_RELIGHT_RADIUS,
+  MAX_RELIGHT_RADIUS,
+  MIN_RELIGHT_RADIUS,
+} from "../constants/relight.js";
+
 const PRESETS = new Set(["object", "character", "architecture", "terrain"]);
 
 const RANGES = {
@@ -8,9 +15,10 @@ const RANGES = {
   paintedLightAngle: [-180, 180, 1],
   paintedLightInfluence: [0, 100, 1],
   "relight.angle": [-180, 180, 1],
-  "relight.height": [1, 200, 1],
-  "relight.brightness": [50, 1000, 10],
-  "relight.ambient": [0, 255, 1],
+  "relight.height": [0, 600, 1],
+  "relight.brightness": [0, 500, 10],
+  "relight.ambient": [0, 100, 1],
+  "relight.radius": [MIN_RELIGHT_RADIUS, MAX_RELIGHT_RADIUS, 1],
   overlayOpacity: [0, 100, 1],
 };
 
@@ -37,6 +45,31 @@ function validateBoolean(value, name) {
   return value;
 }
 
+function validateLegacyRelightNumber(value, name, legacyRange) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`${name} must be a finite number.`);
+  }
+  const [min, max, step] = RANGES[name];
+  const [legacyMin, legacyMax, legacyStep] = legacyRange;
+  const legacyStepPosition = (value - legacyMin) / legacyStep;
+  if (
+    value > max &&
+    value >= legacyMin &&
+    value <= legacyMax &&
+    Math.abs(legacyStepPosition - Math.round(legacyStepPosition)) <= 1e-8
+  ) {
+    return max;
+  }
+  return validateNumber(value, name);
+}
+
+function validateColor(value, name) {
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) {
+    throw new Error(`${name} must be a six-digit hex color.`);
+  }
+  return value.toLowerCase();
+}
+
 export function getPresetData(state) {
   return {
     format: "xprite-lighter-preset",
@@ -48,6 +81,8 @@ export function getPresetData(state) {
       height: state.relight.height,
       brightness: state.relight.brightness,
       ambient: state.relight.ambient,
+      radius: state.relight.radius,
+      color: state.relight.color,
     },
     overlayOpacity: Math.round(state.overlayOpacity * 100),
   };
@@ -89,8 +124,14 @@ export function validatePresetData(data) {
     enabled: validateBoolean(relight.enabled, "relight.enabled"),
     angle: validateNumber(relight.angle, "relight.angle"),
     height: validateNumber(relight.height, "relight.height"),
-    brightness: validateNumber(relight.brightness, "relight.brightness"),
-    ambient: validateNumber(relight.ambient, "relight.ambient"),
+    brightness: validateLegacyRelightNumber(relight.brightness, "relight.brightness", [50, 1000, 10]),
+    ambient: validateLegacyRelightNumber(relight.ambient, "relight.ambient", [0, 255, 1]),
+    radius: relight.radius === undefined
+      ? DEFAULT_RELIGHT_RADIUS
+      : validateNumber(relight.radius, "relight.radius"),
+    color: relight.color === undefined
+      ? DEFAULT_RELIGHT_COLOR
+      : validateColor(relight.color, "relight.color"),
   };
   const overlayOpacity = validateNumber(data.overlayOpacity, "overlayOpacity");
 

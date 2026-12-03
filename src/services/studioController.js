@@ -89,10 +89,13 @@ export function mountStudio(state = createStudioState()) {
       valRelightAngle: document.getElementById("val-relightAngle"),
       sliderRelightHeight: document.getElementById("slider-relightHeight"),
       valRelightHeight: document.getElementById("val-relightHeight"),
+      sliderRelightRadius: document.getElementById("slider-relightRadius"),
+      valRelightRadius: document.getElementById("val-relightRadius"),
       sliderRelightBrightness: document.getElementById("slider-relightBrightness"),
       valRelightBrightness: document.getElementById("val-relightBrightness"),
       sliderRelightAmbient: document.getElementById("slider-relightAmbient"),
       valRelightAmbient: document.getElementById("val-relightAmbient"),
+      inputRelightColor: document.getElementById("input-relightColor"),
     };
 
     const mainCtx = els.mainCanvas.getContext("2d");
@@ -361,12 +364,25 @@ export function mountStudio(state = createStudioState()) {
             Math.max(48, Math.min(region.width, region.height) * 0.35);
 
       const { defaultNormalMapLightOptions } = state.lighter;
+      const colorMatch = /^#([0-9a-f]{6})$/i.exec(state.relight.color);
+      if (!colorMatch) {
+        showError("Light color must be a valid six-digit hex color.");
+        return;
+      }
+      const hexColor = colorMatch[1];
       const lightOptions = {
         ...defaultNormalMapLightOptions(region.width, region.height),
         position: { x: lx, y: ly },
         height: Number(state.relight.height),
         brightness: Number(state.relight.brightness),
         ambient: Number(state.relight.ambient),
+        radius: Number(state.relight.radius),
+        color: [
+          Number.parseInt(hexColor.slice(0, 2), 16),
+          Number.parseInt(hexColor.slice(2, 4), 16),
+          Number.parseInt(hexColor.slice(4, 6), 16),
+          255,
+        ],
         invertY: Boolean(state.options.invertY),
       };
 
@@ -414,6 +430,10 @@ export function mountStudio(state = createStudioState()) {
             region.x,
             region.y
           );
+          state.relightLightPosition = {
+            x: region.x + lx,
+            y: region.y + ly,
+          };
           const preparedChanged = state.preparedLighting?.workerKey !== key;
           if (preparedChanged) {
             state.preparedLighting = { workerKey: key };

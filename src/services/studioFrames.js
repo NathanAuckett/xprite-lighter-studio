@@ -94,6 +94,7 @@ function syncActiveFrameAliases() {
     state.relightCanvas = null;
     state.relightCtx = null;
     state.relightDrawnRegion = null;
+    state.relightLightPosition = null;
     state.preparedLighting = null;
     state.preparedRegion = null;
     state.generatorInstance = null;
@@ -115,6 +116,7 @@ function syncActiveFrameAliases() {
   state.relightCanvas = frame.relightCanvas;
   state.relightCtx = frame.relightCtx;
   state.relightDrawnRegion = frame.relightDrawnRegion;
+  state.relightLightPosition = null;
   state.preparedLighting = frame.preparedLighting;
   state.preparedRegion = frame.preparedRegion;
   state.generatorInstance = frame.generatorInstance;

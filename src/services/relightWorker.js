@@ -2,8 +2,8 @@ import {
   createLightMaskGenerator,
   defaultLightMaskOptions,
   prepareNormalMapLighting,
-  renderPreparedNormalMapLighting,
 } from "@xprite/lighter";
+import { renderPreparedNormalMapLightingWithRadius } from "./relightLighting.js";
 
 let cached = null;
 
@@ -30,7 +30,11 @@ self.addEventListener("message", ({ data: message }) => {
       };
     }
 
-    const lit = renderPreparedNormalMapLighting(cached.lighting, message.options);
+    const lit = renderPreparedNormalMapLightingWithRadius(
+      cached.lighting,
+      message.options,
+      message.options.radius
+    );
     self.postMessage(
       {
         type: "result",

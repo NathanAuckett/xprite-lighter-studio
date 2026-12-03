@@ -20,7 +20,11 @@ reduced-resolution preview is shown only in areas without a current
 full-resolution result, then replaced with the exact result when ready.
 Generated regions remain cached until settings change. Relighting caches its
 prepared lighting for the current region and coalesces rapid, full-resolution
-light updates in a Web Worker.
+light updates in a Web Worker. The relight preview includes an adjustable
+falloff radius in sprite pixels (default 32 px), and marks the active light
+position within the preview window. The preview also supports colored light and
+the normal-map generator uses the painted-light direction and influence settings
+to guide the exported normals.
 Normal-map generation is kept region-based; splitting each region into
 independent tiles can change the library's image-wide segmentation and create
 visible seams.

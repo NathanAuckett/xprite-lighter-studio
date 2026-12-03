@@ -1,4 +1,8 @@
 import { reactive } from "vue";
+import {
+  DEFAULT_RELIGHT_COLOR,
+  DEFAULT_RELIGHT_RADIUS,
+} from "../constants/relight.js";
 
 export const DEFAULT_OPTIONS = Object.freeze({
   preset: "object",
@@ -18,6 +22,8 @@ export const DEFAULT_RELIGHT = Object.freeze({
   height: 40,
   brightness: 400,
   ambient: 30,
+  radius: DEFAULT_RELIGHT_RADIUS,
+  color: DEFAULT_RELIGHT_COLOR,
   pointerPos: null,
 });
 
@@ -46,6 +52,7 @@ export function createStudioState() {
     relightCanvas: null,
     relightCtx: null,
     relightDrawnRegion: null,
+    relightLightPosition: null,
     preparedLighting: null,
     preparedRegion: null,
     generatorInstance: null,
