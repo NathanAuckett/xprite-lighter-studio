@@ -24,9 +24,9 @@ npm run build
 npm run preview
 ```
 
-Vite writes a static site to `dist/`. The relative asset base is configured for
-deployment at either a domain root or a GitHub Pages project path; publish the
-contents of `dist/` as the Pages artifact.
+Vite writes a static site to `dist/`. Local builds use `/` as the asset base,
+so `npm run preview` works at the local root. Builds in GitHub Actions use
+`/xprite-lighter-studio/`, the project path on GitHub Pages.
 
 ## Tests
 
