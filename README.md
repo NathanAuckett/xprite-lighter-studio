@@ -1,6 +1,11 @@
 # Xprite Lighter Studio
 
-A browser-based pixel-art normal-map studio powered by `@xprite/lighter`.
+This is a vibe coded web UI to wrap [`@xprite/lighter`](https://github.com/rhinoc/xprite-lighter), by @rhinoc/Red Hat Sprite, a browser-based pixel-art normal-map studio powered by `@xprite/lighter`.
+
+I like the normal maps those tools can produce but needed something that could handle animations and large images without excessive lag.
+
+This app is able to load up large images and cuts down on render time by only rendering whats visible in the preview.
+Its also able to save out the final normal map in a few different useful ways.
 
 ## Development
 
@@ -11,27 +16,6 @@ npm run dev
 
 Open the local URL printed by Vite. The app uses browser ES modules and should be
 served over HTTP rather than opened directly with `file://`.
-
-## Large images
-
-Normal maps and relight previews are rendered in Web Workers so large images
-do not block viewport interaction. For large normal-map regions, a
-reduced-resolution preview is shown only in areas without a current
-full-resolution result, then replaced with the exact result when ready.
-Generated regions remain cached until settings change. Relighting caches its
-prepared lighting for the current region and coalesces rapid, full-resolution
-light updates in a Web Worker. The relight preview includes an adjustable
-falloff radius in sprite pixels (default 32 px), and marks the active light
-position within the preview window. The preview also supports colored light and
-the normal-map generator uses the painted-light direction and influence settings
-to guide the exported normals.
-Normal-map generation is kept region-based; splitting each region into
-independent tiles can change the library's image-wide segmentation and create
-visible seams. The split export generates the complete normal map first, then
-crops it into tiles so the exported pieces match the full image. Its ZIP
-contains the full normal PNG and numbered row-major tiles; uneven dimensions
-are distributed across tile edges so every pixel is preserved. Tile names use
-five-digit, one-based numbering (for example, `00001.png`).
 
 ## Production build
 
