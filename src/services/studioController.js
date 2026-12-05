@@ -11,6 +11,7 @@ import { bindStudioControls } from "./studioControls.js";
 import { createStudioFrameManager } from "./studioFrames.js";
 import { createNormalMapGeneration } from "./normalMapGeneration.js";
 import { createRelightWorkerClient } from "./relightWorkerClient.js";
+import { applyBackgroundKey, detectBackgroundColor } from "./backgroundKeying.js";
 import {
   createStudioState,
   DEFAULT_OPTIONS,
@@ -96,6 +97,10 @@ export function mountStudio(state = createStudioState()) {
       sliderRelightAmbient: document.getElementById("slider-relightAmbient"),
       valRelightAmbient: document.getElementById("val-relightAmbient"),
       inputRelightColor: document.getElementById("input-relightColor"),
+      inputBackgroundColor: document.getElementById("input-backgroundColor"),
+      toggleHideBackground: document.getElementById("toggle-hideBackground"),
+      detectBackgroundBtn: document.getElementById("detect-background-btn"),
+      sampleBackgroundBtn: document.getElementById("sample-background-btn"),
     };
 
     const mainCtx = els.mainCanvas.getContext("2d");
@@ -198,6 +203,9 @@ export function mountStudio(state = createStudioState()) {
      * Load one or more { sprite, baseName, fileHandle } items into state.frames and trigger normal generation.
      */
     let generationService;
+    let appliedBackground = { ...state.background };
+    let latestRelightRenderSeq = 0;
+    let resizeSettleTimer = null;
     const frameManager = createStudioFrameManager({
       state,
       els,
@@ -230,6 +238,7 @@ export function mountStudio(state = createStudioState()) {
       startPlayback,
       setFrames,
       setSprite,
+      refreshBackgroundMask,
     } = frameManager;
 
     /**
@@ -346,6 +355,7 @@ export function mountStudio(state = createStudioState()) {
     function updateRelightRender() {
       if (!state.lighterLoaded || !state.sprite || !state.normal || !state.relight.enabled) return;
 
+      const renderSeq = ++latestRelightRenderSeq;
       const region = getSquareViewportRelightRegion();
       const sprite = state.sprite;
       const normal = state.normal;
@@ -389,12 +399,13 @@ export function mountStudio(state = createStudioState()) {
       relightWorkerClient.render({
         key,
         getInput: () => ({
-          sprite: extractSubImage(sprite, region),
+          sprite: applyBackgroundKey(extractSubImage(sprite, region), state.background),
           normal: extractSubImage(normal, region),
         }),
         options: lightOptions,
         onResult: (lit) => {
           if (
+            renderSeq !== latestRelightRenderSeq ||
             state.sprite !== sprite ||
             state.normalRevision !== normalRevision ||
             !state.relight.enabled
@@ -565,6 +576,37 @@ export function mountStudio(state = createStudioState()) {
       showError,
     });
 
+    function applyBackgroundSettings() {
+      if (
+        appliedBackground.hide === state.background.hide &&
+        appliedBackground.color === state.background.color
+      ) {
+        return;
+      }
+
+      const mapsNeedRegeneration = appliedBackground.hide || state.background.hide;
+      appliedBackground = { ...state.background };
+      frameManager.refreshBackgroundMask();
+      if (mapsNeedRegeneration) {
+        stopPlayback();
+        invalidateAllFrames();
+        scheduleRecompute(true);
+      }
+      refreshPresetJson();
+      schedulePersistedStateSave();
+    }
+
+    function detectBackground() {
+      const color = detectBackgroundColor(state.sprite);
+      if (!color) {
+        showError("Could not detect a background color on the image edges.");
+        return;
+      }
+      state.background.color = color;
+      applyBackgroundSettings();
+      hideError();
+    }
+
     async function openSplitDialog() {
       const frame = state.frames[state.activeFrameIndex];
       if (!frame) return;
@@ -599,9 +641,13 @@ export function mountStudio(state = createStudioState()) {
 
     function applyPresetJson(jsonText) {
       const data = validatePresetData(JSON.parse(jsonText));
+      stopPlayback();
       state.options = data.options;
       state.relight = { ...DEFAULT_RELIGHT, ...data.relight, pointerPos: null };
+      state.background = data.background;
+      appliedBackground = { ...state.background };
       state.overlayOpacity = data.overlayOpacity / 100;
+      frameManager.refreshBackgroundMask();
       if (!state.relight.enabled) {
         state.preparedLighting = null;
         state.preparedRegion = null;
@@ -616,6 +662,8 @@ export function mountStudio(state = createStudioState()) {
     function applyPersistedAppState(saved) {
       state.options = saved.settings.options;
       state.relight = { ...DEFAULT_RELIGHT, ...saved.settings.relight, pointerPos: null };
+      state.background = saved.settings.background;
+      appliedBackground = { ...state.background };
       state.overlayOpacity = saved.settings.overlayOpacity / 100;
       state.fps = saved.fps;
       state.viewMode = saved.viewMode;
@@ -634,7 +682,9 @@ export function mountStudio(state = createStudioState()) {
       els,
       actions: {
         applyPresetJson,
+        applyBackgroundSettings,
         detectPaintedLightAngle,
+        detectBackground,
         enableSliderWheel,
         exportNormalMaps,
         fitToViewport,
@@ -673,10 +723,26 @@ export function mountStudio(state = createStudioState()) {
       schedulePersistedStateSave,
     });
 
-    const resizeObserver = new ResizeObserver(() => {
+    function handleViewportResize() {
       requestViewportRender();
-    });
+      if (state.sprite && state.roiMode && !state.normalIsFull) {
+        scheduleRecompute(false);
+      }
+      scheduleRelightRender();
+      if (resizeSettleTimer !== null) window.clearTimeout(resizeSettleTimer);
+      resizeSettleTimer = window.setTimeout(() => {
+        resizeSettleTimer = null;
+        requestViewportRender();
+        if (state.sprite && state.roiMode && !state.normalIsFull) {
+          scheduleRecompute(false);
+        }
+        updateRelightRender();
+      }, 120);
+    }
+
+    const resizeObserver = new ResizeObserver(handleViewportResize);
     resizeObserver.observe(els.viewportContainer);
+    window.addEventListener("resize", handleViewportResize);
 
     // Initialize Application
     async function initializeStudio() {
@@ -749,6 +815,11 @@ export function mountStudio(state = createStudioState()) {
       dispose: () => {
         persistence.dispose();
         resizeObserver.disconnect();
+        window.removeEventListener("resize", handleViewportResize);
+        if (resizeSettleTimer !== null) {
+          window.clearTimeout(resizeSettleTimer);
+          resizeSettleTimer = null;
+        }
         stopPlayback();
         generationService.cancel();
         relightWorkerClient.terminate();

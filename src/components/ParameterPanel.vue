@@ -80,6 +80,55 @@
             </label>
           </div>
 
+          <!-- Optional Albedo Background Removal -->
+          <div class="pt-3 border-t border-slate-800/80 space-y-3">
+            <div>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Background
+              </h3>
+              <p class="text-[11px] text-slate-500">Detect an edge color or choose one to hide from the albedo and normal map.</p>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <label for="input-backgroundColor" class="text-xs font-medium text-slate-300">Background Color</label>
+              <input
+                id="input-backgroundColor"
+                v-model="state.background.color"
+                type="color"
+                aria-label="Background color"
+                class="h-8 w-10 cursor-pointer rounded border border-slate-700 bg-slate-950 p-1"
+              />
+            </div>
+            <div class="flex gap-2">
+              <button
+                id="detect-background-btn"
+                type="button"
+                class="flex-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-indigo-300 border border-slate-700 transition"
+              >
+                Detect BG
+              </button>
+              <button
+                id="sample-background-btn"
+                type="button"
+                title="Sample a color from the screen"
+                class="flex-1 px-2 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-indigo-300 border border-slate-700 transition disabled:opacity-40 disabled:pointer-events-none"
+              >
+                Sample Screen
+              </button>
+            </div>
+            <label class="flex items-center justify-between gap-3 cursor-pointer py-1">
+              <div>
+                <span class="text-xs font-medium text-slate-300 block">Hide Background</span>
+                <span class="text-[11px] text-slate-500 block">Remove exact color matches from the albedo and generated normal map</span>
+              </div>
+              <input
+                id="toggle-hideBackground"
+                v-model="state.background.hide"
+                type="checkbox"
+                class="w-4 h-4 rounded accent-indigo-500 cursor-pointer shrink-0"
+              />
+            </label>
+          </div>
+
           <!-- Optional Live Relight Preview Section -->
           <div class="pt-3 border-t border-slate-800/80 space-y-3">
             <div class="flex items-center justify-between">

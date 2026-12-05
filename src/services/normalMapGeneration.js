@@ -1,6 +1,7 @@
 import { extractSubImage, resizePixelBuffer } from "./imageBuffers.js";
 import { createNormalMapWorkerClient } from "./normalMapWorkerClient.js";
 import { addCoverageRegion, getUncoveredRegions } from "./regionCoverage.js";
+import { applyBackgroundKey } from "./backgroundKeying.js";
 
 export function createNormalMapGeneration({
   state,
@@ -251,12 +252,14 @@ async function recomputeNormalMap({ forceFull = false, seq } = {}) {
     }
 
     const regionKey = `${region.x},${region.y},${region.width},${region.height}`;
-    const inputSlice = isFullCover ? state.sprite : extractSubImage(state.sprite, region);
+    const rawInputSlice = isFullCover ? state.sprite : extractSubImage(state.sprite, region);
+    const inputSlice = applyBackgroundKey(rawInputSlice, state.background);
     const frameId = state.frames?.[state.activeFrameIndex]?.id || getSpriteId(sprite);
+    const backgroundKey = state.background.hide ? state.background.color : "unkeyed";
     const subNormal = await workerClient.generate(
       inputSlice,
       genOpts,
-      `${frameId}:${regionKey}`,
+      `${frameId}:${regionKey}:${backgroundKey}`,
       {
         transferInput: !isFullCover,
         onPreview: (preview) => {
@@ -336,7 +339,11 @@ async function recomputeNormalMap({ forceFull = false, seq } = {}) {
 }
 
 function generateNormalMapAsync(sprite, options, cacheKey) {
-  return workerClient.generate(sprite, options, cacheKey, { transferInput: false });
+  const input = applyBackgroundKey(sprite, state.background);
+  const backgroundKey = state.background.hide ? state.background.color : "unkeyed";
+  return workerClient.generate(input, options, `${cacheKey}:${backgroundKey}`, {
+    transferInput: false,
+  });
 }
 
   return {

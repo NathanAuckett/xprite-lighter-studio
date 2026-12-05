@@ -4,7 +4,9 @@ import { DEFAULT_OPTIONS } from "../stores/studioState.js";
 export function bindStudioControls({ state, els, actions }) {
   const {
     applyPresetJson,
+    applyBackgroundSettings,
     detectPaintedLightAngle,
+    detectBackground,
     enableSliderWheel,
     exportNormalMaps,
     fitToViewport,
@@ -161,7 +163,7 @@ els.toggleInvertY.addEventListener("change", () => {
 const refreshPresetFromControl = (e) => {
   if (
     e.target.matches(
-      ".studio-slider, #preset-select, #toggle-mergeOutlines, #toggle-invertY, #toggle-relight, #input-relightColor"
+    ".studio-slider, #preset-select, #toggle-mergeOutlines, #toggle-invertY, #toggle-relight, #input-relightColor, #input-backgroundColor, #toggle-hideBackground"
     )
   ) {
     refreshPresetJson();
@@ -517,6 +519,23 @@ enableValueDoubleClickEdit(els.sliderRelightAmbient, els.valRelightAmbient, "", 
 });
 
 els.inputRelightColor.addEventListener("input", scheduleRelightRender);
+
+els.inputBackgroundColor.addEventListener("change", applyBackgroundSettings);
+els.toggleHideBackground.addEventListener("change", applyBackgroundSettings);
+els.detectBackgroundBtn.addEventListener("click", detectBackground);
+els.sampleBackgroundBtn.disabled = typeof window.EyeDropper !== "function";
+els.sampleBackgroundBtn.addEventListener("click", async () => {
+  try {
+    const result = await new window.EyeDropper().open();
+    state.background.color = result.sRGBHex.toLowerCase();
+    applyBackgroundSettings();
+    hideError();
+  } catch (error) {
+    if (error?.name !== "AbortError") {
+      showError(`Could not sample screen color: ${error?.message || error}`);
+    }
+  }
+});
 
 // Overlay Opacity Slider
 els.sliderOverlayOpacity.addEventListener("input", () => {

@@ -3,6 +3,7 @@ import {
   DEFAULT_RELIGHT_COLOR,
   DEFAULT_RELIGHT_RADIUS,
 } from "../constants/relight.js";
+import { DEFAULT_BACKGROUND_COLOR } from "../services/backgroundKeying.js";
 
 export const DEFAULT_OPTIONS = Object.freeze({
   preset: "object",
@@ -25,6 +26,11 @@ export const DEFAULT_RELIGHT = Object.freeze({
   radius: DEFAULT_RELIGHT_RADIUS,
   color: DEFAULT_RELIGHT_COLOR,
   pointerPos: null,
+});
+
+export const DEFAULT_BACKGROUND = Object.freeze({
+  hide: false,
+  color: DEFAULT_BACKGROUND_COLOR,
 });
 
 export function createStudioState() {
@@ -65,6 +71,7 @@ export function createStudioState() {
     renderQueued: false,
     options: { ...DEFAULT_OPTIONS },
     relight: { ...DEFAULT_RELIGHT },
+    background: { ...DEFAULT_BACKGROUND },
     isRightDraggingLight: false,
     viewMode: "split",
     overlayOpacity: 0.5,

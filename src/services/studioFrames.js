@@ -1,3 +1,8 @@
+import {
+  applyBackgroundKey,
+  detectBackgroundColor,
+} from "./backgroundKeying.js";
+
 export function createStudioFrameManager({
   state,
   els,
@@ -21,7 +26,11 @@ function createFrameRecord(spriteObj, meta = {}, index = 0) {
   sourceCanvas.width = spriteObj.width;
   sourceCanvas.height = spriteObj.height;
   const sourceCtx = sourceCanvas.getContext("2d");
-  writeBufferToCanvas(spriteObj, sourceCanvas, sourceCtx);
+  writeBufferToCanvas(
+    applyBackgroundKey(spriteObj, state.background),
+    sourceCanvas,
+    sourceCtx
+  );
 
   const normalCanvas = document.createElement("canvas");
   normalCanvas.width = spriteObj.width;
@@ -73,6 +82,17 @@ function createFrameThumbnail(sourceCanvas) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sourceCanvas, 0, 0, thumbnail.width, thumbnail.height);
   return thumbnail.toDataURL("image/png");
+}
+
+function refreshBackgroundMask() {
+  for (const frame of state.frames) {
+    writeBufferToCanvas(
+      applyBackgroundKey(frame.sprite, state.background),
+      frame.sourceCanvas
+    );
+    frame.thumbUrl = createFrameThumbnail(frame.sourceCanvas);
+  }
+  requestViewportRender();
 }
 
 /**
@@ -363,6 +383,11 @@ function setFrames(frameInputs, options = {}) {
       idx
     )
   );
+  if (!restoreState) {
+    const detectedColor = detectBackgroundColor(state.frames[0].sprite);
+    if (detectedColor) state.background.color = detectedColor;
+    refreshBackgroundMask();
+  }
   state.activeFrameIndex = restoreState
     ? Math.max(0, Math.min(state.frames.length - 1, restoreState.activeFrameIndex))
     : 0;
@@ -455,5 +480,6 @@ function setSprite(spriteObj, meta = {}) {
     startPlayback,
     setFrames,
     setSprite,
+    refreshBackgroundMask,
   };
 }

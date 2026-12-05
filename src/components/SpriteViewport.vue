@@ -2,7 +2,7 @@
 <!-- Canvas Viewport Container -->
         <div
           id="viewport-container"
-          class="flex-1 relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
+          class="flex-1 min-h-[320px] lg:min-h-0 min-w-0 relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
           @contextmenu="actions?.onContextMenu"
           @wheel="actions?.onWheel"
           @pointerdown="actions?.onPointerDown"
@@ -11,7 +11,7 @@
           @pointercancel="actions?.onPointerEnd"
           @pointerleave="actions?.onPointerLeave"
         >
-          <canvas id="main-canvas" class="pixel-canvas"></canvas>
+          <canvas id="main-canvas" class="pixel-canvas absolute inset-0"></canvas>
 
           <!-- Split Wipe Divider Handle (visible in 'split' mode) -->
           <div id="split-handle" v-show="state.splitHandleVisible" :style="{ left: state.splitHandleLeft }" class="absolute top-0 bottom-0 w-0.5 bg-indigo-400/90 pointer-events-none z-10 shadow-[0_0_8px_rgba(99,102,241,0.8)]">

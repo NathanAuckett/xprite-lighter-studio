@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPresetData, validatePresetData } from "../src/services/presetData.js";
+import { DEFAULT_BACKGROUND } from "../src/stores/studioState.js";
 
 const state = {
   options: {
@@ -23,6 +24,7 @@ const state = {
     radius: 32,
     color: "#ffffff",
   },
+  background: { ...DEFAULT_BACKGROUND },
   overlayOpacity: 0.5,
 };
 
@@ -31,6 +33,7 @@ test("preset data round-trips the supported settings", () => {
   assert.deepEqual(validatePresetData(data), {
     options: state.options,
     relight: state.relight,
+    background: state.background,
     overlayOpacity: 50,
   });
 });
@@ -51,6 +54,13 @@ test("preset validation rejects out-of-range and off-step values", () => {
   const invalidColor = getPresetData(state);
   invalidColor.relight.color = "not-a-color";
   assert.throws(() => validatePresetData(invalidColor), /relight\.color must be a six-digit hex color/);
+
+  const invalidBackgroundColor = getPresetData(state);
+  invalidBackgroundColor.background.color = "not-a-color";
+  assert.throws(
+    () => validatePresetData(invalidBackgroundColor),
+    /background\.color must be a six-digit hex color/
+  );
 });
 
 test("older presets default new relight settings and preserve the original falloff", () => {
@@ -61,6 +71,8 @@ test("older presets default new relight settings and preserve the original fallo
   data.relight.delightAngle = -45;
   data.relight.delightInfluence = 100;
   assert.deepEqual(validatePresetData(data).relight, state.relight);
+  delete data.background;
+  assert.deepEqual(validatePresetData(data).background, DEFAULT_BACKGROUND);
 });
 
 test("legacy brightness and ambient values are normalized to the library limits", () => {

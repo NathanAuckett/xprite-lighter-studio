@@ -10,7 +10,14 @@ function createPreview(source, options) {
   const previewSource = resizePixelBuffer(source, PREVIEW_MAX_DIMENSION);
   if (previewSource === source) return null;
   const preview = createNormalMapGenerator(previewSource).generate(options);
+  copySourceAlpha(preview, previewSource);
   return { width: preview.width, height: preview.height, data: preview.data };
+}
+
+function copySourceAlpha(normal, source) {
+  for (let index = 3; index < normal.data.length; index += 4) {
+    normal.data[index] = source.data[index];
+  }
 }
 
 self.addEventListener("message", ({ data: message }) => {
@@ -50,6 +57,7 @@ self.addEventListener("message", ({ data: message }) => {
         ? cached.generator
         : createNormalMapGenerator(source);
     const normal = generator.generate(message.options);
+    copySourceAlpha(normal, source);
 
     cached = cacheable ? { cacheKey: message.cacheKey, source, generator } : null;
     self.postMessage(

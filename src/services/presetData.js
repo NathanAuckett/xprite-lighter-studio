@@ -4,6 +4,7 @@ import {
   MAX_RELIGHT_RADIUS,
   MIN_RELIGHT_RADIUS,
 } from "../constants/relight.js";
+import { DEFAULT_BACKGROUND } from "../stores/studioState.js";
 
 const PRESETS = new Set(["object", "character", "architecture", "terrain"]);
 
@@ -84,6 +85,10 @@ export function getPresetData(state) {
       radius: state.relight.radius,
       color: state.relight.color,
     },
+    background: {
+      hide: state.background?.hide ?? DEFAULT_BACKGROUND.hide,
+      color: state.background?.color ?? DEFAULT_BACKGROUND.color,
+    },
     overlayOpacity: Math.round(state.overlayOpacity * 100),
   };
 }
@@ -133,7 +138,20 @@ export function validatePresetData(data) {
       ? DEFAULT_RELIGHT_COLOR
       : validateColor(relight.color, "relight.color"),
   };
+  const background = data.background ?? DEFAULT_BACKGROUND;
+  if (!background || typeof background !== "object" || Array.isArray(background)) {
+    throw new Error("Preset background settings are missing or invalid.");
+  }
+  const validatedBackground = {
+    hide: validateBoolean(background.hide, "background.hide"),
+    color: validateColor(background.color, "background.color"),
+  };
   const overlayOpacity = validateNumber(data.overlayOpacity, "overlayOpacity");
 
-  return { options: validatedOptions, relight: validatedRelight, overlayOpacity };
+  return {
+    options: validatedOptions,
+    relight: validatedRelight,
+    background: validatedBackground,
+    overlayOpacity,
+  };
 }

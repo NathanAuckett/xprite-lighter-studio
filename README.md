@@ -1,11 +1,14 @@
 # Xprite Lighter Studio
 
-This is a vibe coded web UI to wrap [`@xprite/lighter`](https://github.com/rhinoc/xprite-lighter), by @rhinoc/Red Hat Sprite, a browser-based pixel-art normal-map studio powered by `@xprite/lighter`.
+This is a vibe coded web UI to wrap [@xprite/lighter](https://github.com/rhinoc/xprite-lighter), by @rhinoc, which is itself based on [Pixel Art Lighter](https://www.moonfell-rpg.com), by Red Hat Sprite (MIT).
 
-I like the normal maps those tools can produce but needed something that could handle animations and large images without excessive lag.
+I like the normal maps those tools can produce but needed something more performant, that could handle animations and large images without excessive lag.
+The normal map generation directly uses the Xprite Lighter npm library but this UI implements multiple tricks to increase browser performance when the sprite is large.
 
 This app is able to load up large images and cuts down on render time by only rendering whats visible in the preview.
 Its also able to save out the final normal map in a few different useful ways.
+
+The Background controls can detect the most common opaque edge color, set a color manually, or sample one from the screen in supported browsers. Enable Hide Background to remove exact color matches from the albedo preview and generated normal map.
 
 ## Development
 
